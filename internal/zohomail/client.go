@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	defaultTimeout = 30 * time.Second
+	defaultTimeout  = 30 * time.Second
+	mailboxPageSize = 100
 )
 
 var (
@@ -160,6 +161,7 @@ type mailboxResponse struct {
 	MailBoxStatus   string          `json:"mailboxStatus"`
 	MailForward     json.RawMessage `json:"mailForward"`
 	Role            string          `json:"roleName"`
+	RoleFallback    string          `json:"role"`
 	SendMailDetails json.RawMessage `json:"sendMailDetails"`
 	TimeZone        string          `json:"timeZone"`
 	ZUID            exactString     `json:"zuid"`
@@ -255,6 +257,10 @@ type rawDomain struct {
 	SPFStatus             any       `json:"spfstatus"`
 	SubDomainStripping    any       `json:"subDomainStripping"`
 	VerificationStatus    any       `json:"verificationStatus"`
+}
+
+type domainListResponse struct {
+	DomainVO []rawDomain `json:"domainVO"`
 }
 
 type rawDKIM struct {
@@ -370,6 +376,68 @@ func (c *Client) GetMailbox(ctx context.Context, zuid string) (*Mailbox, error) 
 	}
 
 	return convertMailbox(response), nil
+}
+
+// ListMailboxes returns every user account in the organization, paging through
+// the accounts endpoint until a short page is returned.
+func (c *Client) ListMailboxes(ctx context.Context) ([]Mailbox, error) {
+	var mailboxes []Mailbox
+	seen := map[string]bool{}
+
+	for start := 0; ; start += mailboxPageSize {
+		endpoint := fmt.Sprintf("%s?start=%d&limit=%d", c.orgPath("accounts"), start, mailboxPageSize)
+
+		var raw json.RawMessage
+		if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &raw); err != nil {
+			return nil, err
+		}
+
+		page, err := decodeMailboxPage(raw)
+		if err != nil {
+			return nil, err
+		}
+
+		added := 0
+		for _, item := range page {
+			mailbox := convertMailbox(item)
+			if seen[mailbox.ZUID] {
+				continue
+			}
+
+			seen[mailbox.ZUID] = true
+			mailboxes = append(mailboxes, *mailbox)
+			added++
+		}
+
+		if len(page) < mailboxPageSize || added == 0 {
+			return mailboxes, nil
+		}
+	}
+}
+
+// decodeMailboxPage accepts both a JSON array of accounts and a single account
+// object, since Zoho documents the list endpoint with a single-object sample.
+func decodeMailboxPage(raw json.RawMessage) ([]mailboxResponse, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+
+	if trimmed[0] == '[' {
+		var page []mailboxResponse
+		if err := json.Unmarshal(trimmed, &page); err != nil {
+			return nil, fmt.Errorf("decode zoho mail accounts: %w", err)
+		}
+
+		return page, nil
+	}
+
+	var single mailboxResponse
+	if err := json.Unmarshal(trimmed, &single); err != nil {
+		return nil, fmt.Errorf("decode zoho mail accounts: %w", err)
+	}
+
+	return []mailboxResponse{single}, nil
 }
 
 func (c *Client) UpdateMailboxDisplayName(ctx context.Context, mailbox *Mailbox, displayName string) error {
@@ -524,6 +592,20 @@ func (c *Client) GetDomain(ctx context.Context, domainName string) (*Domain, err
 
 	domain := convertDomain(response)
 	return &domain, nil
+}
+
+func (c *Client) ListDomains(ctx context.Context) ([]Domain, error) {
+	var response domainListResponse
+	if err := c.doJSON(ctx, http.MethodGet, c.orgPath("domains"), nil, &response); err != nil {
+		return nil, err
+	}
+
+	domains := make([]Domain, 0, len(response.DomainVO))
+	for _, item := range response.DomainVO {
+		domains = append(domains, convertDomain(item))
+	}
+
+	return domains, nil
 }
 
 func (c *Client) DeleteDomain(ctx context.Context, domainName string) error {
@@ -967,6 +1049,10 @@ func convertMailbox(raw mailboxResponse) *Mailbox {
 		Role:           strings.TrimSpace(raw.Role),
 		TimeZone:       strings.TrimSpace(raw.TimeZone),
 		ZUID:           strings.TrimSpace(string(raw.ZUID)),
+	}
+
+	if result.Role == "" {
+		result.Role = strings.TrimSpace(raw.RoleFallback)
 	}
 
 	result.EmailAddresses, result.MailboxAddress = convertEmailAddresses(raw.EmailAddress, result.MailboxAddress)

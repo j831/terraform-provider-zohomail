@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Add `zohomail_domain`, `zohomail_domains`, `zohomail_mailbox` and `zohomail_mailboxes` data sources for reading existing Zoho Mail configuration
 - Add v1 Zoho Mail provider configuration and admin resources
 - Document local testing and draft release policy for the provider
 - Add OSS community files, ownership metadata, and GitHub contribution templates

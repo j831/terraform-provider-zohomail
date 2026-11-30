@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -22,6 +23,23 @@ func pathRoot(name string) path.Path {
 }
 
 func configuredClient(req resource.ConfigureRequest, resp *resource.ConfigureResponse) *zohomail.Client {
+	if req.ProviderData == nil {
+		return nil
+	}
+
+	client, ok := req.ProviderData.(*zohomail.Client)
+	if !ok {
+		resp.Diagnostics.AddError(
+			"Unexpected provider data type",
+			fmt.Sprintf("Expected *zohomail.Client, got %T.", req.ProviderData),
+		)
+		return nil
+	}
+
+	return client
+}
+
+func configuredDataSourceClient(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *zohomail.Client {
 	if req.ProviderData == nil {
 		return nil
 	}
