@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -263,6 +264,7 @@ type rawDKIM struct {
 	DKIMStatus any    `json:"dkimStatus"`
 	DKIMValue  string `json:"dkimValue"`
 	IsDefault  bool   `json:"isDefault"`
+	IsVerified *bool  `json:"isVerified"`
 	PublicKey  string `json:"publicKey"`
 	Selector   string `json:"selector"`
 }
@@ -1056,12 +1058,18 @@ func domainTXTVerificationValue(cnameCode string) string {
 }
 
 func convertDKIM(raw rawDKIM) DKIMDetail {
+	status := statusString(raw.DKIMStatus)
+	// Domain responses report verification as a boolean isVerified rather than dkimStatus.
+	if status == "" && raw.IsVerified != nil {
+		status = strconv.FormatBool(*raw.IsVerified)
+	}
+
 	return DKIMDetail{
 		DKIMID:    strings.TrimSpace(raw.DKIMID),
 		IsDefault: raw.IsDefault,
 		PublicKey: strings.TrimSpace(raw.PublicKey),
 		Selector:  strings.TrimSpace(raw.Selector),
-		Status:    statusString(raw.DKIMStatus),
+		Status:    status,
 	}
 }
 

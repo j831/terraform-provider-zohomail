@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fix `zohomail_domain_dkim.is_verified` and `zohomail_domain.dkim_status` always reporting unverified by reading Zoho's `isVerified` flag when `dkimStatus` is absent
 - Add v1 Zoho Mail provider configuration and admin resources
 - Document local testing and draft release policy for the provider
 - Add OSS community files, ownership metadata, and GitHub contribution templates
