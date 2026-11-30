@@ -70,8 +70,8 @@ func TestProviderRegistrations(t *testing.T) {
 		t.Fatalf("expected 9 resources, got %d", got)
 	}
 
-	if got := len(p.DataSources(context.Background())); got != 0 {
-		t.Fatalf("expected no data sources, got %d", got)
+	if got := len(p.DataSources(context.Background())); got != 4 {
+		t.Fatalf("expected 4 data sources, got %d", got)
 	}
 }
 

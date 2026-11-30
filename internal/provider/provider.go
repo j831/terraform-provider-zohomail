@@ -147,7 +147,12 @@ func (p *zohoMailProvider) Resources(_ context.Context) []func() resource.Resour
 }
 
 func (p *zohoMailProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{}
+	return []func() datasource.DataSource{
+		NewDomainDataSource,
+		NewDomainsDataSource,
+		NewMailboxDataSource,
+		NewMailboxesDataSource,
+	}
 }
 
 func stringValueFromConfig(value types.String, envKey string) string {
