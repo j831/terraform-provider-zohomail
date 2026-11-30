@@ -96,3 +96,41 @@ func TestClientListMailboxesAcceptsSingleObject(t *testing.T) {
 		t.Fatalf("unexpected mailboxes: %#v", got)
 	}
 }
+
+func TestConvertDKIMFallsBackToIsVerified(t *testing.T) {
+	t.Parallel()
+
+	verified, unverified := true, false
+
+	cases := []struct {
+		name string
+		raw  rawDKIM
+		want string
+	}{
+		{name: "isVerified true", raw: rawDKIM{IsVerified: &verified}, want: "true"},
+		{name: "isVerified false", raw: rawDKIM{IsVerified: &unverified}, want: "false"},
+		{name: "dkimStatus wins", raw: rawDKIM{DKIMStatus: "verified", IsVerified: &unverified}, want: "verified"},
+		{name: "neither present", raw: rawDKIM{}, want: ""},
+	}
+
+	for _, tc := range cases {
+		if got := convertDKIM(tc.raw).Status; got != tc.want {
+			t.Errorf("%s: got status %q want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestClientGetDomainReadsDKIMIsVerified(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, http.MethodGet, testDomainPath, "",
+		`{"status":{"code":200},"data":{"domainName":"example.com","dkimstatus":true,"dkimDetailList":[{"isDefault":true,"isVerified":true,"selector":"zoho","publicKey":"v=DKIM1; k=rsa; p=abc","hashType":"sha256","dkimId":"dk-1"}]}}`)
+
+	got, err := client.GetDomain(context.Background(), testDomainExample)
+	if err != nil {
+		t.Fatalf("GetDomain returned error: %v", err)
+	}
+	if len(got.DKIMDetails) != 1 || got.DKIMDetails[0].Status != "true" {
+		t.Fatalf("expected verified DKIM detail, got %#v", got.DKIMDetails)
+	}
+}
